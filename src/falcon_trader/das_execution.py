@@ -6,7 +6,8 @@ real DAStrader instance over its CMD socket so Falcon becomes an actual automate
 system. SIM account only.
 
 SAFETY (non-negotiable):
-  * SIM ONLY — refuses to operate on the LIVE account (1RB16917). See memory das-pos-type,
+  * SIM ONLY — refuses to operate on the LIVE account (set DAS_LIVE_ACCOUNT;
+    never committed). See memory das-pos-type,
     check-account-column-first.
   * DRY-RUN by default — place_order() formats and returns the command WITHOUT sending
     unless BOTH the instance is created live=True AND env FALCON_DAS_LIVE=1. The DAS CMD
@@ -24,7 +25,12 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-LIVE_ACCOUNT = "1RB16917"            # never trade this here
+# The LIVE account id comes from the environment (or the git-ignored .env), never the
+# source: this repo is public. See .env.example.
+def live_account():
+    return os.getenv("DAS_LIVE_ACCOUNT", "").strip()
+
+
 LIMIT_ROUTE = "REB25L"
 MARKET_ROUTE = "REB25M"
 _TOKEN = [0]   # client-side NEWORDER token counter (DAS echoes it back in %ORDER)
@@ -43,8 +49,13 @@ class DASExecutionClient:
         self.timeout = timeout
         self.sock = None
         self.logged_in = False
-        if self.account == LIVE_ACCOUNT:
-            raise ValueError(f"refusing to use LIVE account {LIVE_ACCOUNT}; SIM only")
+        live_acct = live_account()
+        if live_acct and self.account.strip() == live_acct:
+            raise ValueError("refusing to use the LIVE account; SIM only")
+        if self.live and not live_acct:
+            # Fail closed: without the LIVE id we cannot tell SIM from LIVE.
+            logger.warning("DAS_LIVE_ACCOUNT is not set; live order firing disabled")
+            self.live = False
 
     # ---- connection ----
     def connect(self):
