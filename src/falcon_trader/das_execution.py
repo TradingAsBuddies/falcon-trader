@@ -6,7 +6,9 @@ real DAStrader instance over its CMD socket so Falcon becomes an actual automate
 system. SIM account only.
 
 SAFETY (non-negotiable):
-  * SIM ONLY — refuses to operate on the LIVE account (1RB16917). See memory das-pos-type,
+  * SIM ONLY — refuses to operate on the LIVE account (set DAS_LIVE_ACCOUNT;
+    never committed), or at all while that is unset or an account key is duplicated
+    in .env. See memory das-pos-type,
     check-account-column-first.
   * DRY-RUN by default — place_order() formats and returns the command WITHOUT sending
     unless BOTH the instance is created live=True AND env FALCON_DAS_LIVE=1. The DAS CMD
@@ -24,7 +26,37 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-LIVE_ACCOUNT = "1RB16917"            # never trade this here
+# The LIVE account id comes from the environment (or the git-ignored .env), never the
+# source: this repo is public. See .env.example.
+def live_account():
+    return os.getenv("DAS_LIVE_ACCOUNT", "").strip()
+
+
+_ACCOUNT_KEYS = ("DAS_ACCOUNT", "DAS_LIVE_ACCOUNT")
+
+
+def dotenv_duplicates(keys=_ACCOUNT_KEYS):
+    """Account keys defined more than once in the .env the dashboard loads.
+
+    dotenv is last-wins and silent, so a duplicated account key can quietly
+    resolve to the LIVE book. Returns the duplicated key names (never values)."""
+    try:
+        from dotenv import find_dotenv
+        from dotenv.main import DotEnv
+    except ImportError:
+        return []
+    paths = {p for p in (find_dotenv(usecwd=True), find_dotenv()) if p}
+    dups = set()
+    for path in paths:
+        seen = set()
+        for key, _ in DotEnv(path).parse():
+            if key in keys:
+                if key in seen:
+                    dups.add(key)
+                seen.add(key)
+    return sorted(dups)
+
+
 LIMIT_ROUTE = "REB25L"
 MARKET_ROUTE = "REB25M"
 _TOKEN = [0]   # client-side NEWORDER token counter (DAS echoes it back in %ORDER)
@@ -43,8 +75,17 @@ class DASExecutionClient:
         self.timeout = timeout
         self.sock = None
         self.logged_in = False
-        if self.account == LIVE_ACCOUNT:
-            raise ValueError(f"refusing to use LIVE account {LIVE_ACCOUNT}; SIM only")
+        # Fail closed on anything that could blur SIM and LIVE.
+        dups = dotenv_duplicates()
+        if dups:
+            raise ValueError(f"{', '.join(dups)} defined more than once in .env; "
+                             "refusing (last-wins could pick the LIVE account)")
+        live_acct = live_account()
+        if not live_acct:
+            raise ValueError("DAS_LIVE_ACCOUNT is not set; refusing, since SIM "
+                             "cannot be told from LIVE without it")
+        if self.account.strip() == live_acct:
+            raise ValueError("refusing to use the LIVE account; SIM only")
 
     # ---- connection ----
     def connect(self):
@@ -153,8 +194,9 @@ class DASExecutionClient:
 
 def health_check():
     """Connect + login + read BP/POS (no orders). Returns a dict for /api/das/health."""
-    c = DASExecutionClient()
+    c = None
     try:
+        c = DASExecutionClient()
         c.connect()
         ok, resp = c.login()
         out = {"connected": True, "account": c.account, "login_ok": ok,
@@ -168,7 +210,8 @@ def health_check():
     except Exception as e:
         return {"connected": False, "error": str(e)}
     finally:
-        c.close()
+        if c is not None:
+            c.close()
 
 
 if __name__ == "__main__":
