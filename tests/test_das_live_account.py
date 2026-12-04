@@ -16,10 +16,26 @@ def test_sim_account_allowed(monkeypatch):
     assert DASExecutionClient(account="SIM9").account == "SIM9"
 
 
-def test_live_firing_off_without_live_id(monkeypatch):
+def test_refuses_without_live_id(monkeypatch):
     monkeypatch.delenv("DAS_LIVE_ACCOUNT", raising=False)
-    monkeypatch.setenv("FALCON_DAS_LIVE", "1")
-    assert DASExecutionClient(account="SIM9", live=True).live is False
+    with pytest.raises(ValueError):
+        DASExecutionClient(account="SIM9")
+
+
+def test_refuses_duplicated_account_key(monkeypatch, tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("DAS_ACCOUNT=SIM9\nDAS_LIVE_ACCOUNT=LIVE123\nDAS_ACCOUNT=LIVE123\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DAS_LIVE_ACCOUNT", "LIVE123")
+    assert das_execution.dotenv_duplicates() == ["DAS_ACCOUNT"]
+    with pytest.raises(ValueError, match="more than once"):
+        DASExecutionClient(account="SIM9")
+
+
+def test_health_check_reports_refusal(monkeypatch):
+    monkeypatch.delenv("DAS_LIVE_ACCOUNT", raising=False)
+    out = das_execution.health_check()
+    assert out["connected"] is False
 
 
 def test_live_firing_on_with_live_id(monkeypatch):
