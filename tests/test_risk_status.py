@@ -153,12 +153,15 @@ def test_policy_view_is_marked_enforced():
 
 # ── the honesty guarantees ──────────────────────────────────────────────
 
-def test_pre_trade_limits_are_reported_as_not_enforced():
-    """The whole point: a daily loss limit that blocks nothing must say so."""
-    block = risk_status.defined_not_enforced()
-    assert block["enforced"] is False
-    assert "max_daily_loss_pct" in block["limits"]
-    assert "check_pre_trade is not called" in block["note"]
+def test_pre_trade_limits_are_reported_per_limit():
+    """Enforced now (FAL-52), but the limits with no input must still say so."""
+    block = risk_status.pre_trade_view()
+    assert block["enforced"] is True
+    assert block["limits"]["max_daily_loss_pct"]["enforced"] is True
+    assert block["limits"]["min_price"]["enforced"] is True
+    for name in ("min_dollar_volume", "max_day_trades"):
+        assert block["limits"][name]["enforced"] is False
+        assert block["limits"][name]["why_not"]
 
 
 def test_exits_are_listed_as_never_blocked():
