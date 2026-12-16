@@ -11,7 +11,7 @@ dashboard + JSON API**, and the **DAStrader SIM execution backend**.
   + a `/diagnostics` API console. Endpoints: account/positions/trades, `/api/order`,
   `/api/bot/*`, `/api/config`, `/api/das/health`, `/api/advisor/*`, strategy lifecycle, charts.
 - **DAS SIM execution** — `das_execution.py` `DASExecutionClient`: CMD-API socket, SIM account
-  TR4425, authoritative positional `NEWORDER`, dry-run by default (`FALCON_DAS_LIVE`), SIM-only.
+  (`DAS_ACCOUNT`, from the environment), authoritative positional `NEWORDER`, dry-run by default (`FALCON_DAS_LIVE`), SIM-only.
 - **Runtime config** — `app_config` DB table + `/api/config` (execution backend paper↔das,
   web-editable, persisted, `RUNTIME_CONFIG`).
 - **Paper bot** — `paper_trading_bot.py` `PaperTradingBot` (in-memory fills, real-time data).
