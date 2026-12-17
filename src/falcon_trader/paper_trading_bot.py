@@ -543,11 +543,17 @@ class PaperTradingBot:
             if quote:
                 self.market_data[symbol] = quote
 
+        prices = {}
         try:
-            self.mark_positions()
+            prices = self.mark_positions() or {}
         except Exception as e:
             # A marking failure must not take down the market-data thread.
             print(f"[BOT] mark_positions failed: {e}")
+
+        try:
+            self.maybe_record_performance(prices)
+        except Exception as e:
+            print(f"[BOT] performance snapshot failed: {e}")
 
     def _run_loop(self):
         """Background loop for market data updates"""
@@ -695,6 +701,46 @@ class PaperTradingBot:
                     if quote and quote.get('price'):
                         prices[symbol] = quote['price']
         return prices
+
+    #: Seconds between rows written to the ``performance`` table.
+    PERF_SNAPSHOT_SECONDS = int(os.getenv("FALCON_PERF_SNAPSHOT_SECONDS", "300"))
+
+    def maybe_record_performance(self, prices=None, now=None):
+        """Write one equity snapshot to ``performance`` at most every
+        PERF_SNAPSHOT_SECONDS (FAL-59).
+
+        Nothing in falcon-trader wrote this table: the only writer was the
+        retired SQLite ``account_balance_updater`` in falcon-operator, so on
+        PostgreSQL /api/performance returned [] and the equity curve was
+        blank. Returns True when a row was written.
+        """
+        now = now or datetime.now()
+        last = getattr(self, "_last_perf_snapshot", None)
+        if last is not None and (now - last).total_seconds() < self.PERF_SNAPSHOT_SECONDS:
+            return False
+
+        account = self.db.execute("SELECT cash FROM account LIMIT 1", fetch='one')
+        if not account:
+            return False
+        cash = float(account['cash'])
+
+        prices = prices or {}
+        positions_value = 0.0
+        for pos in self.get_positions():
+            qty = float(pos['quantity'] or 0)
+            mark = prices.get(pos['symbol'])
+            if mark is None:
+                mark = pos.get('average_price') or 0
+            positions_value += qty * float(mark)
+
+        self.db.execute(
+            """INSERT INTO performance (timestamp, total_value, cash, positions_value)
+               VALUES (%s, %s, %s, %s)""",
+            (now.isoformat(), round(cash + positions_value, 2), round(cash, 2),
+             round(positions_value, 2)),
+        )
+        self._last_perf_snapshot = now
+        return True
 
     def get_position_symbols(self):
         """Symbols with an open position."""
