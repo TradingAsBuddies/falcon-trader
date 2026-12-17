@@ -12,7 +12,7 @@ from urllib.parse import urlparse as _urlparse
 from falcon_core import get_db_manager, FalconConfig
 from falcon_core.http import http_get
 
-from falcon_trader import auth, portfolio, trade_stats, trades_query, discipline_workshop_schema
+from falcon_trader import auth, portfolio, trade_stats, trades_query, discipline_workshop_schema, bot_status
 from falcon_trader.market_movers import build_movers
 from falcon_trader import (recommendation_gate, risk_control,
                            strategy_roster_api, symbol_links)
@@ -987,9 +987,29 @@ def get_bot_status():
     if not bot:
         return jsonify({"running": False, "message": "Bot not initialized"})
     
+    # FAL-61: `symbols` is only the quote watchlist (FALCON_DASHBOARD_SYMBOLS).
+    # Orders come from the orchestrator's screener path, so report what is
+    # actually held and traded alongside it instead of implying the
+    # watchlist drives trading.
+    held = []
+    try:
+        held = bot.get_position_symbols()
+    except Exception:
+        logging.getLogger(__name__).exception("bot status: positions query failed")
+    activity = {}
+    try:
+        # orders.timestamp is written in UTC (a 09:34 ET fill reads 14:34).
+        activity = bot_status.order_activity(db, datetime.utcnow().date())
+    except Exception:
+        logging.getLogger(__name__).exception("bot status: orders query failed")
+
     return jsonify({
         "running": bot.running,
         "symbols": bot.symbols,
+        "watchlist": bot.symbols,
+        "watchlistSource": "FALCON_DASHBOARD_SYMBOLS (quotes only; does not place orders)",
+        "heldSymbols": held,
+        **activity,
         "updateInterval": bot.update_interval,
         "startTime": getattr(bot, 'start_time', None)
     })
