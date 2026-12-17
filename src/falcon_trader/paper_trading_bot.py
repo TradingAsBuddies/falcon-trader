@@ -573,6 +573,7 @@ class PaperTradingBot:
         """Start the trading bot background thread"""
         if not self.running:
             self.running = True
+            self.start_time = datetime.now().isoformat()
             self.thread = threading.Thread(target=self._run_loop, daemon=True)
             self.thread.start()
             print("[BOT] Started")
