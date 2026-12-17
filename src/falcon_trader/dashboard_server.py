@@ -12,7 +12,7 @@ from urllib.parse import urlparse as _urlparse
 from falcon_core import get_db_manager, FalconConfig
 from falcon_core.http import http_get
 
-from falcon_trader import auth, portfolio, trade_stats
+from falcon_trader import auth, portfolio, trade_stats, trades_query
 from falcon_trader.market_movers import build_movers
 from falcon_trader import (recommendation_gate, risk_control,
                            strategy_roster_api, symbol_links)
@@ -807,15 +807,9 @@ def set_config():
         return jsonify({"error": "no recognized config keys"}), 400
     return jsonify({"status": "success", "updated": updated, "config": RUNTIME_CONFIG}), 200
 
-@app.route('/api/trades')
-def get_trades():
-    """Get recent trades"""
-    rows = db.execute('''
-        SELECT symbol, side, quantity, price, timestamp, pnl
-        FROM orders
-        ORDER BY timestamp DESC
-        LIMIT 50
-    ''', fetch='all')
+def _fetch_trades(args):
+    sql, params = trades_query.build_trades_query(args)
+    rows = db.execute(sql, params or None, fetch='all')
 
     trades = []
     for row in rows or []:
@@ -827,8 +821,31 @@ def get_trades():
             "timestamp": str(row['timestamp']) if row['timestamp'] else None,
             "pnl": float(row['pnl']) if row['pnl'] else 0
         })
+    return trades
 
-    return jsonify(trades)
+
+@app.route('/api/trades')
+def get_trades():
+    """Get trades. Optional: start, end (YYYY-MM-DD, inclusive), limit
+    (default 50, max 10000), order (desc|asc). No arguments returns the
+    latest 50, as before."""
+    try:
+        return jsonify(_fetch_trades(request.args))
+    except trades_query.QueryError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route('/api/trades/monthly')
+def get_trades_monthly():
+    """Closed-trade rollup per month (from SELL rows' recorded pnl).
+    Optional start/end as for /api/trades; the limit is the maximum."""
+    args = dict(request.args)
+    args["limit"] = str(trades_query.MAX_LIMIT)
+    try:
+        trades = _fetch_trades(args)
+    except trades_query.QueryError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify(trades_query.monthly_rollup(trades))
 
 @app.route('/api/trades/summary')
 def get_trades_summary():
