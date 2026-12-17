@@ -12,7 +12,7 @@ from urllib.parse import urlparse as _urlparse
 from falcon_core import get_db_manager, FalconConfig
 from falcon_core.http import http_get
 
-from falcon_trader import auth, portfolio, trade_stats, trades_query
+from falcon_trader import auth, portfolio, trade_stats, trades_query, discipline_workshop_schema
 from falcon_trader.market_movers import build_movers
 from falcon_trader import (recommendation_gate, risk_control,
                            strategy_roster_api, symbol_links)
@@ -159,6 +159,21 @@ def config_set_db(key, value):
     RUNTIME_CONFIG[key] = value
 
 _config_init()
+
+
+# --- Discipline Workshop mirror table (FAL-60) ---
+# /api/discipline-workshop/<month> read this table, but no code ever created
+# it, so the endpoint 500'd with "relation does not exist" on every deploy.
+def _discipline_workshop_init():
+    """Create the discipline_workshop mirror table if it is missing."""
+    pg = getattr(db, 'db_type', 'sqlite') == 'postgresql'
+    try:
+        for stmt in discipline_workshop_schema.ddl(pg):
+            db.execute(stmt)
+    except Exception as e:
+        print(f"Warning: discipline_workshop init failed: {e}")
+
+_discipline_workshop_init()
 
 # Initialize backtest results store and register API routes
 backtest_results_store = None
@@ -1294,6 +1309,17 @@ def serve_discipline_workshop():
     return send_file('www/discipline-workshop.html')
 
 
+def _json_list(value):
+    """tickers is JSONB on PostgreSQL (already a list) and TEXT on SQLite."""
+    if value is None or isinstance(value, list):
+        return value or []
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        return []
+    return parsed if isinstance(parsed, list) else []
+
+
 @app.route('/api/discipline-workshop/<month>')
 def get_discipline_workshop(month):
     """A month of Discipline Workshop records (plan-adherence WIN/LOSS), read from postgres.
@@ -1318,9 +1344,9 @@ def get_discipline_workshop(month):
             days.append({
                 "date": str(r.get('date')), "dow": r.get('dow'), "discipline_result": res,
                 "adherence_pct": num('adherence_pct'), "combined_r": num('combined_r'),
-                "realized_pnl": num('realized_pnl'), "plan": r.get('plan'), "tickers": r.get('tickers'),
+                "realized_pnl": num('realized_pnl'), "plan": r.get('plan'), "tickers": _json_list(r.get('tickers')),
                 "goal": r.get('goal'), "learned": r.get('learned'), "changes": r.get('changes'),
-                "overview": r.get('overview'), "submitted_to_mic": r.get('submitted_to_mic'),
+                "overview": r.get('overview'), "submitted_to_mic": bool(r.get('submitted_to_mic')),
                 "graduation_status": r.get('graduation_status'), "s3_artifact": r.get('s3_artifact'),
             })
         graded = wins + losses
@@ -1331,8 +1357,10 @@ def get_discipline_workshop(month):
             "graduation": {"method": "moderator-vote",
                            "status": days[-1]["graduation_status"] if days else "in-progress"},
         })
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except Exception:
+        # Log the detail; never return SQL or driver text to the client.
+        logging.getLogger(__name__).exception("discipline-workshop query failed for %s", month)
+        return jsonify({"error": "discipline workshop data unavailable"}), 500
 
 
 @app.route('/strategies')
