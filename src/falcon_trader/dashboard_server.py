@@ -12,7 +12,7 @@ from urllib.parse import urlparse as _urlparse
 from falcon_core import get_db_manager, FalconConfig
 from falcon_core.http import http_get
 
-from falcon_trader import auth, portfolio
+from falcon_trader import auth, portfolio, trade_stats
 from falcon_trader.market_movers import build_movers
 from falcon_trader import (recommendation_gate, risk_control,
                            strategy_roster_api, symbol_links)
@@ -845,71 +845,9 @@ def get_trades_summary():
         ORDER BY timestamp
     ''', fetch='all') or []
 
-    positions_tracker = {}
-    closed_trades = []
+    stats = trade_stats.summarize_orders(trades)
 
-    for trade in trades:
-        symbol, side, quantity, price, timestamp = trade
-        side = side.upper()  # Normalize to uppercase
-
-        if side == 'BUY':
-            if symbol not in positions_tracker:
-                positions_tracker[symbol] = []
-            positions_tracker[symbol].append({
-                'quantity': quantity,
-                'price': price,
-                'timestamp': timestamp
-            })
-        elif side == 'SELL' and symbol in positions_tracker:
-            remaining_sell = quantity
-            sell_proceeds = 0
-            buy_cost = 0
-
-            while remaining_sell > 0 and positions_tracker[symbol]:
-                buy_trade = positions_tracker[symbol][0]
-
-                if buy_trade['quantity'] <= remaining_sell:
-                    # Close this buy position completely
-                    qty = buy_trade['quantity']
-                    buy_cost += qty * buy_trade['price']
-                    sell_proceeds += qty * price
-                    remaining_sell -= qty
-                    positions_tracker[symbol].pop(0)
-                else:
-                    # Partial close
-                    buy_cost += remaining_sell * buy_trade['price']
-                    sell_proceeds += remaining_sell * price
-                    buy_trade['quantity'] -= remaining_sell
-                    remaining_sell = 0
-
-            if buy_cost > 0:
-                pnl = sell_proceeds - buy_cost
-                closed_trades.append({
-                    'symbol': symbol,
-                    'pnl': pnl,
-                    'timestamp': timestamp
-                })
-
-    # Calculate statistics
-    total_trades = len(closed_trades)
-    winning_trades = len([t for t in closed_trades if t['pnl'] > 0])
-    losing_trades = total_trades - winning_trades
-    win_rate = (winning_trades / total_trades * 100) if total_trades > 0 else 0
-
-    pnls = [t['pnl'] for t in closed_trades]
-    best_trade = max(pnls) if pnls else 0
-    worst_trade = min(pnls) if pnls else 0
-    total_pnl = sum(pnls)
-
-    return jsonify({
-        "totalTrades": total_trades,
-        "winningTrades": winning_trades,
-        "losingTrades": losing_trades,
-        "winRate": win_rate,
-        "bestTrade": best_trade,
-        "worstTrade": worst_trade,
-        "totalPnL": total_pnl
-    })
+    return jsonify(stats)
 
 @app.route('/api/performance')
 def get_performance():
