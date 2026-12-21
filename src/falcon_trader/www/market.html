@@ -282,7 +282,7 @@
             while (container.children.length >= MAX_ALERTS) {
                 container.removeChild(container.lastChild);
             }
-            const time = new Date().toLocaleTimeString();
+            const time = new Date().toLocaleTimeString('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', second: '2-digit'}) + ' ET';
             const el = document.createElement('div');
             el.className = 'alert';
             el.innerHTML = `
@@ -409,7 +409,8 @@
                 }
 
                 const ts = new Date(data.timestamp);
-                document.getElementById('ts').textContent = ts.toLocaleTimeString() + ' ET';
+                // Market time, whatever the viewer's zone: labelling local time 'ET' was an hour off in CST.
+                document.getElementById('ts').textContent = ts.toLocaleTimeString('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', second: '2-digit'}) + ' ET';
 
                 // Detect new entries in gainers/losers before rendering
                 detectNewEntries(data.gainers, data.losers);
