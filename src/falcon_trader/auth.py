@@ -662,7 +662,7 @@ _LOGIN_PAGE = """<!doctype html>
   <input type="password" name="token" placeholder="API token" autofocus autocomplete="current-password">
   <button type="submit">Sign in</button>
   <!--ERROR-->
-  <p class="hint">Uses the value of FALCON_API_TOKEN.</p>
+  <p class="hint">Enter your dashboard access token.</p>
 </form>
 </body>
 </html>"""
