@@ -1014,7 +1014,7 @@ def get_bot_status():
         "startTime": getattr(bot, 'start_time', None)
     })
 
-@app.route('/api/bot/start', methods=['GET', 'POST'])
+@app.route('/api/bot/start', methods=['POST'])
 def start_bot():
     """Start the trading bot"""
     if not bot:
@@ -1026,7 +1026,7 @@ def start_bot():
     bot.start()
     return jsonify({"message": "Bot started successfully"})
 
-@app.route('/api/bot/stop', methods=['GET', 'POST'])
+@app.route('/api/bot/stop', methods=['POST'])
 def stop_bot():
     """Stop the trading bot"""
     if not bot:
@@ -2889,8 +2889,8 @@ def main():
     print(f"  - GET  /api/performance        - Performance history")
     print(f"  - GET  /api/signals            - Current signals")
     print(f"  - GET  /api/bot/status         - Bot status")
-    print(f"  - GET  /api/bot/start          - Start bot")
-    print(f"  - GET  /api/bot/stop           - Stop bot")
+    print(f"  - POST /api/bot/start          - Start bot")
+    print(f"  - POST /api/bot/stop           - Stop bot")
     print(f"  - GET  /api/analysis           - AI analysis")
     print(f"  - GET  /api/recommendations    - AI stock picks")
     print(f"  - GET  /api/recommendations/history - Screening history")
