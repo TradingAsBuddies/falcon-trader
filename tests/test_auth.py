@@ -604,3 +604,15 @@ def test_bot_start_and_stop_reject_get():
         assert m, ep
         assert "'GET'" not in m.group(1), ep
         assert "'POST'" in m.group(1), ep
+
+
+def test_dashboard_bot_buttons_send_post():
+    """The Start/Stop buttons must use the method the routes accept."""
+    from pathlib import Path
+
+    www = Path(__file__).resolve().parents[1] / "src" / "falcon_trader" / "www"
+    for page in www.glob("*.html"):
+        src = page.read_text()
+        i = src.find("fetch('/api/bot/' + action")
+        if i != -1:
+            assert "method: 'POST'" in src[i:i + 80], page.name
