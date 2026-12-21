@@ -445,11 +445,30 @@
                     const mode = d.live_firing ? 'LIVE-FIRE' : 'dry-run';
                     el.textContent = `DAS ${d.account} ✓ (${d.execution_backend}/${mode})`;
                     el.style.background = '#1b3a1b'; el.style.color = '#a6e22e';
+                } else if (!dasSelected(d)) {
+                    // DAS is not the execution backend, so it being unreachable is not a problem.
+                    el.textContent = 'DAS: not in use';
+                    el.title = d.error || '';
+                    el.style.background = '#3e3d32'; el.style.color = '#75715e';
                 } else {
-                    el.textContent = 'DAS: ' + (d.error || 'login failed');
+                    el.textContent = 'DAS not reachable: orders cannot be sent';
+                    el.title = d.error || 'login failed';
                     el.style.background = '#3a1b1b'; el.style.color = '#f92672';
                 }
-            } catch (e) { el.textContent = 'DAS: unavailable'; el.style.color = '#f92672'; }
+            } catch (e) {
+                if (!dasSelected({})) {
+                    el.textContent = 'DAS: not in use';
+                    el.style.background = '#3e3d32'; el.style.color = '#75715e';
+                } else {
+                    el.textContent = 'DAS not reachable: orders cannot be sent';
+                    el.style.background = '#3a1b1b'; el.style.color = '#f92672';
+                }
+            }
+        }
+        // The backend the server reports, else the one shown in the config selector.
+        function dasSelected(d) {
+            const backend = d.execution_backend || (document.getElementById('cfgBackend') || {}).value;
+            return backend === 'das';
         }
         async function loadBotStatus() {
             try {
