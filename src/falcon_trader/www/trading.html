@@ -383,7 +383,7 @@
                 let html = '';
                 trades.slice(0, 20).forEach(t => {
                     const date = new Date(t.timestamp);
-                    const timeStr = date.toLocaleString();
+                    const timeStr = fmtET(date);
                     const sideClass = t.side.toLowerCase() === 'buy' ? 'buy' : 'sell';
                     const pnlClass = t.pnl > 0 ? 'positive' : t.pnl < 0 ? 'negative' : '';
 
@@ -658,6 +658,12 @@
             loadBotStatus();
             loadRiskStatus();
         }, 30000);
+    
+        // Trade times are shown in market time (ET), whatever the viewer's zone.
+        function fmtET(d) {
+            return d.toLocaleString('en-US', {timeZone: 'America/New_York', month: 'short', day: 'numeric',
+                hour: 'numeric', minute: '2-digit'}) + ' ET';
+        }
     </script>
 </body>
 </html>
