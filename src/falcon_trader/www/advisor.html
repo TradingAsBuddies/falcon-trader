@@ -161,7 +161,9 @@
 
                 if (!proposals.length) {
                     document.getElementById('proposals-table').innerHTML =
-                        '<div class="empty-state"><h3>No proposals</h3><p>Run falcon-advisor to generate proposals</p></div>';
+                        (status === 'pending'
+                            ? '<div class="empty-state"><h3>Nothing waiting for review</h3><p>The advisor runs every day at 12:30 PM ET and lists its proposals here.</p></div>'
+                            : `<div class="empty-state"><h3>No ${status} proposals</h3></div>`);
                     return;
                 }
 
@@ -343,7 +345,7 @@
 
                 if (!budgets.length) {
                     document.getElementById('budgets-grid').innerHTML =
-                        '<div class="empty-state"><h3>No budgets configured</h3><p>Run falcon-advisor to create budgets</p></div>';
+                        '<div class="empty-state"><h3>No budgets set yet</h3><p>The advisor sets them on its next daily run at 12:30 PM ET.</p></div>';
                     return;
                 }
 
