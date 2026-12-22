@@ -460,7 +460,7 @@
         }
         async function botControl(action) {
             try {
-                await fetch('/api/bot/' + action);
+                await fetch('/api/bot/' + action, {method: 'POST'});
                 setTimeout(loadBotStatus, 400);
             } catch (e) { alert('bot ' + action + ' failed'); }
         }

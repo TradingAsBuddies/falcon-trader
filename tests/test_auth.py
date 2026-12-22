@@ -589,3 +589,30 @@ def test_disabled_config_denies_rather_than_allows():
 def test_session_cookie_name_is_stable():
     """The Flask adapter and any future gateway config depend on this name."""
     assert SESSION_COOKIE == "falcon_session"
+
+
+def test_bot_start_and_stop_reject_get():
+    """Starting or stopping the bot must take a POST. A GET from a link
+    preview, prefetch or bookmark must never change trading state."""
+    import re
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[1] / "src" / "falcon_trader"
+           / "dashboard_server.py").read_text()
+    for ep in ("start", "stop"):
+        m = re.search(r"@app\.route\('/api/bot/%s', methods=\[([^\]]*)\]\)" % ep, src)
+        assert m, ep
+        assert "'GET'" not in m.group(1), ep
+        assert "'POST'" in m.group(1), ep
+
+
+def test_dashboard_bot_buttons_send_post():
+    """The Start/Stop buttons must use the method the routes accept."""
+    from pathlib import Path
+
+    www = Path(__file__).resolve().parents[1] / "src" / "falcon_trader" / "www"
+    for page in www.glob("*.html"):
+        src = page.read_text()
+        i = src.find("fetch('/api/bot/' + action")
+        if i != -1:
+            assert "method: 'POST'" in src[i:i + 80], page.name
