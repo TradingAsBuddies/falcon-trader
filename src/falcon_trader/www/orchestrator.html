@@ -491,7 +491,7 @@
                                 </div>
                                 <div class="order-detail-item">
                                     <div class="order-detail-label">Time</div>
-                                    <div class="order-detail-value">${date.toLocaleString()}</div>
+                                    <div class="order-detail-value">${fmtET(date)}</div>
                                 </div>
                             </div>
                         </div>
@@ -566,6 +566,12 @@
 
         // Auto-refresh every 30 seconds
         setInterval(loadAllData, 30000);
+    
+        // Trade times are shown in market time (ET), whatever the viewer's zone.
+        function fmtET(d) {
+            return d.toLocaleString('en-US', {timeZone: 'America/New_York', month: 'short', day: 'numeric',
+                hour: 'numeric', minute: '2-digit'}) + ' ET';
+        }
     </script>
 </body>
 </html>

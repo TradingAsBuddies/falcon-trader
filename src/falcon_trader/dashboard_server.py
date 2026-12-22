@@ -6,7 +6,7 @@ from werkzeug.exceptions import HTTPException
 import json
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 import xml.etree.ElementTree as ElementTree
 from urllib.parse import urlparse as _urlparse
 from falcon_core import get_db_manager, FalconConfig
@@ -75,6 +75,24 @@ RUNTIME_CONFIG = {
 # from paper_trading_bot import PaperTradingBot, MassiveRealTimeFeed
 
 app = Flask(__name__)
+
+
+def _utc_iso(ts):
+    """Serialize a stored timestamp for the browser.
+
+    The orders, performance and strategy_signals tables hold naive UTC
+    timestamps (the trader runs in UTC). str() of one has no zone, and the
+    browser then reads it as local time -- on a CST machine every trade showed
+    six hours late. Mark it as UTC so the page can convert it.
+    """
+    if ts is None:
+        return None
+    if isinstance(ts, datetime):
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        return ts.isoformat()
+    return str(ts)
+
 
 # Authentication (falcon-trader#25). Resolved at import so a misconfigured
 # deployment fails loudly at start rather than serving strategy deployment and
@@ -833,7 +851,7 @@ def _fetch_trades(args):
             "side": row['side'],
             "quantity": float(row['quantity']) if row['quantity'] else 0,
             "price": float(row['price']) if row['price'] else 0,
-            "timestamp": str(row['timestamp']) if row['timestamp'] else None,
+            "timestamp": _utc_iso(row['timestamp']),
             "pnl": float(row['pnl']) if row['pnl'] else 0
         })
     return trades
@@ -894,7 +912,7 @@ def get_performance():
     performance = []
     for row in rows:
         performance.append({
-            "timestamp": str(row['timestamp']) if row['timestamp'] else None,
+            "timestamp": _utc_iso(row['timestamp']),
             "totalValue": float(row['total_value']) if row['total_value'] else 0,
             "cash": float(row['cash']) if row['cash'] else 0,
             "positionsValue": float(row['positions_value']) if row['positions_value'] else 0
@@ -1841,7 +1859,7 @@ def get_strategy_signals(strategy_id):
                 "confidence": float(row['confidence']) if row['confidence'] else None,
                 "market_price": float(row['market_price']) if row['market_price'] else None,
                 "action_taken": row['action_taken'],
-                "timestamp": str(row['timestamp']) if row['timestamp'] else None
+                "timestamp": _utc_iso(row['timestamp'])
             })
 
         return jsonify({
