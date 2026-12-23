@@ -6,7 +6,7 @@ real DAStrader instance over its CMD socket so Falcon becomes an actual automate
 system. SIM account only.
 
 SAFETY (non-negotiable):
-  * SIM ONLY — refuses to operate on the LIVE account (set DAS_LIVE_ACCOUNT;
+  * SIM ONLY — logs in as DAS_ACCOUNT_SIM and refuses the LIVE account (set DAS_ACCOUNT_LIVE;
     never committed), or at all while that is unset or an account key is duplicated
     in .env. See memory das-pos-type,
     check-account-column-first.
@@ -28,11 +28,14 @@ logger = logging.getLogger(__name__)
 
 # The LIVE account id comes from the environment (or the git-ignored .env), never the
 # source: this repo is public. See .env.example.
+# Keys match the trader-desk ~/.claude/.env and falcon_accounts.das_account(): DAS_ACCOUNT_SIM and
+# DAS_ACCOUNT_LIVE. DAS_LIVE_ACCOUNT is still honoured for the LIVE id so an older .env keeps
+# the refusal working; a bare DAS_ACCOUNT is no longer read (it was ambiguous, FAL-5).
 def live_account():
-    return os.getenv("DAS_LIVE_ACCOUNT", "").strip()
+    return (os.getenv("DAS_ACCOUNT_LIVE") or os.getenv("DAS_LIVE_ACCOUNT", "")).strip()
 
 
-_ACCOUNT_KEYS = ("DAS_ACCOUNT", "DAS_LIVE_ACCOUNT")
+_ACCOUNT_KEYS = ("DAS_ACCOUNT", "DAS_ACCOUNT_SIM", "DAS_ACCOUNT_LIVE", "DAS_LIVE_ACCOUNT")
 
 
 def dotenv_duplicates(keys=_ACCOUNT_KEYS):
@@ -69,7 +72,7 @@ class DASExecutionClient:
         self.port = int(port or os.getenv("DAS_PORT", "3192"))
         self.user = user or os.getenv("DAS_USER", "")
         self._password = password or os.getenv("DAS_PASSWORD", "")
-        self.account = account or os.getenv("DAS_ACCOUNT", "")
+        self.account = account or os.getenv("DAS_ACCOUNT_SIM", "")
         # live firing requires BOTH the constructor flag and the env gate
         self.live = bool(live) and os.getenv("FALCON_DAS_LIVE") == "1"
         self.timeout = timeout
@@ -82,7 +85,7 @@ class DASExecutionClient:
                              "refusing (last-wins could pick the LIVE account)")
         live_acct = live_account()
         if not live_acct:
-            raise ValueError("DAS_LIVE_ACCOUNT is not set; refusing, since SIM "
+            raise ValueError("DAS_ACCOUNT_LIVE is not set; refusing, since SIM "
                              "cannot be told from LIVE without it")
         if self.account.strip() == live_acct:
             raise ValueError("refusing to use the LIVE account; SIM only")
