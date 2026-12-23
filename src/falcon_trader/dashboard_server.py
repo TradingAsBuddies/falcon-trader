@@ -799,7 +799,7 @@ def get_config():
     return jsonify({
         "execution_backend": RUNTIME_CONFIG.get("execution_backend", "paper"),
         "das_available": DAS_AVAILABLE,
-        "das_account": os.getenv("DAS_ACCOUNT", ""),
+        "das_account": os.getenv("DAS_ACCOUNT_SIM", ""),
         "das_live_ceiling": os.getenv("FALCON_DAS_LIVE") == "1",
         "options": {"execution_backend": ["paper", "das"]},
     })
