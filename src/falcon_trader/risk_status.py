@@ -10,9 +10,10 @@ That means reporting three things a naive status page would get wrong:
 * **Reach.** A halt file only halts processes that can see it. The dashboard and
   trader run in separate containers, and a halt written by one is invisible to
   the other unless the directory is a shared mount.
-* **What is defined but not enforced.** risk_limits.RiskLimits declares a daily
-  loss limit, position caps and more, and nothing calls check_pre_trade. Showing
-  those values without saying so would imply protection that does not exist.
+* **What is defined but not enforced.** risk_gate runs check_pre_trade on both
+  buy paths (FAL-52), but two RiskLimits values have no input there yet
+  (risk_gate.NOT_ENFORCED). Listing them as limits without saying so would imply
+  protection that does not exist.
 """
 
 import datetime as _dt
@@ -88,26 +89,37 @@ def cooldown_policy_view(policy: CooldownPolicy) -> Dict[str, Any]:
     }
 
 
-def defined_not_enforced(limits: Optional[RiskLimits] = None) -> Dict[str, Any]:
-    """RiskLimits values, explicitly marked as not in force.
+def pre_trade_view(limits: Optional[RiskLimits] = None) -> Dict[str, Any]:
+    """RiskLimits values as enforced by risk_gate, naming the ones that are not.
 
-    check_pre_trade is not called by any order path. These are the defaults the
-    module declares, reported so the gap is visible rather than implied away.
+    Each limit carries its own ``enforced`` flag, because "the pre-trade check
+    runs" and "every limit in it bites" are different claims.
     """
-    limits = limits or RiskLimits()
+    from falcon_trader.risk_gate import NOT_ENFORCED, load_limits
+
+    limits = limits or load_limits()
+    values = {
+        "max_position_pct": limits.max_position_pct,
+        "max_gross_exposure_pct": limits.max_gross_exposure_pct,
+        "max_daily_loss_pct": limits.max_daily_loss_pct,
+        "max_open_positions": limits.max_open_positions,
+        "min_price": limits.min_price,
+        "min_dollar_volume": limits.min_dollar_volume,
+        "max_day_trades": limits.max_day_trades,
+        "blacklist": sorted(limits.blacklist),
+    }
     return {
-        "enforced": False,
-        "note": "Defined in risk_limits.RiskLimits; check_pre_trade is not called "
-                "by any order path, so none of these block a trade.",
+        "enforced": True,
+        "enforced_on": [p["code"] for p in ENFORCED_ON],
+        "note": "risk_gate.check_buy runs check_pre_trade on every buy. Positions "
+                "are valued at cost and the daily loss counts realized P&L only.",
         "limits": {
-            "max_position_pct": limits.max_position_pct,
-            "max_gross_exposure_pct": limits.max_gross_exposure_pct,
-            "max_daily_loss_pct": limits.max_daily_loss_pct,
-            "max_open_positions": limits.max_open_positions,
-            "min_price": limits.min_price,
-            "min_dollar_volume": limits.min_dollar_volume,
-            "max_day_trades": limits.max_day_trades,
-            "blacklist": sorted(limits.blacklist),
+            name: {
+                "value": value,
+                "enforced": name not in NOT_ENFORCED,
+                **({"why_not": NOT_ENFORCED[name]} if name in NOT_ENFORCED else {}),
+            }
+            for name, value in values.items()
         },
     }
 
@@ -173,5 +185,5 @@ def build_status(kill_switch_status: Dict[str, Any], mountinfo: str,
         "not_reachable": list(NOT_REACHABLE),
         "cooldown_policy": cooldown_policy_view(policy),
         "symbols": symbol_rows(states, policy, held, now),
-        "pre_trade_limits": defined_not_enforced(),
+        "pre_trade_limits": pre_trade_view(),
     }

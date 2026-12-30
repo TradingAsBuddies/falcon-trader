@@ -14,6 +14,7 @@ from typing import List, Dict, Optional
 from falcon_core import DatabaseManager, FalconConfig
 
 from falcon_trader import portfolio, trading_guards
+from falcon_trader import risk_gate
 from falcon_trader.risk_limits import KillSwitch
 from falcon_trader.symbol_state import load_symbol_state
 
@@ -68,6 +69,7 @@ class PaperTradingBot:
              and hasattr(falcon_config, 'get') else None)
         )
         self.kill_switch = KillSwitch()
+        self.risk_limits = risk_gate.load_limits()
 
         # Initialize account if needed
         self._initialize_account(initial_balance)
@@ -365,6 +367,16 @@ class PaperTradingBot:
                     print(f"[BOT] Rejected {side} {quantity} {symbol}: {cooled.message}")
                     return {'status': 'error', 'reason': cooled.reason,
                             'message': cooled.message}
+
+                # Pre-trade limits (FAL-52): daily loss, open positions,
+                # position size, gross exposure, minimum price.
+                limit = risk_gate.check_buy(self.db, symbol, quantity,
+                                            execution_price,
+                                            getattr(self, 'risk_limits', None))
+                if not limit.allowed:
+                    print(f"[BOT] Rejected {side} {quantity} {symbol}: {limit.message}")
+                    return {'status': 'error', 'reason': limit.reason,
+                            'message': limit.message}
 
             # Validate the sell BEFORE touching anything.
             #

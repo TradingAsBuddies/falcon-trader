@@ -15,6 +15,7 @@ from typing import Optional, Dict, List
 from dataclasses import dataclass
 
 from falcon_core import DatabaseManager, prices
+from falcon_trader import risk_gate
 from falcon_trader.risk_limits import KillSwitch
 from falcon_trader.symbol_state import load_symbol_state
 from falcon_trader.trading_guards import CooldownPolicy, check_cooldown
@@ -95,6 +96,7 @@ class BaseStrategyEngine:
         # this engine, which places every automated entry, ignored it. So a
         # halt stopped manual orders and let the orchestrator keep buying.
         self.kill_switch = KillSwitch()
+        self.risk_limits = risk_gate.load_limits(self.config.get('risk_limits'))
 
     def get_position(self, symbol: str) -> Optional[Position]:
         """
@@ -273,6 +275,18 @@ class BaseStrategyEngine:
                     success=False,
                     symbol=symbol,
                     error=f"{cooldown.reason}: {cooldown.message}",
+                )
+
+            # Pre-trade limits (FAL-52): daily loss, open positions, position
+            # size, gross exposure, minimum price.
+            limit = risk_gate.check_buy(self.db, symbol, quantity, price,
+                                        getattr(self, 'risk_limits', None))
+            if not limit.allowed:
+                print(f"  [BLOCKED] {symbol}: {limit.message}")
+                return ExecutionResult(
+                    success=False,
+                    symbol=symbol,
+                    error=f"{limit.reason}: {limit.message}",
                 )
 
             # Check if we already have a position
