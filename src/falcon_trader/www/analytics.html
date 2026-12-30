@@ -265,7 +265,9 @@
 
     <script>
         // Chart.js defaults
-        Chart.defaults.color = '#75715e';
+        // Legend and axis text: the muted grey used elsewhere is about 3:1 on these
+        // panels, too low for 12px text.
+        Chart.defaults.color = '#f8f8f2';
         Chart.defaults.borderColor = '#272822';
 
         let performanceChart, cumulativeChart, strategyChart, winLossChart, histogramChart;
@@ -549,8 +551,8 @@
                                 Math.min(s.totalTrades / 10, 100),
                                 s.winRate * 50 + Math.min(s.backtests, 50)
                             ],
-                            borderColor: ['#a6e22e', '#a6e22e', '#e6db74', '#f92672', '#ae81ff'][i],
-                            backgroundColor: ['rgba(0,212,255,0.1)', 'rgba(107,203,119,0.1)', 'rgba(255,217,61,0.1)', 'rgba(255,107,107,0.1)', 'rgba(155,89,182,0.1)'][i]
+                            borderColor: ['#a6e22e', '#66d9ef', '#e6db74', '#f92672', '#ae81ff'][i],
+                            backgroundColor: ['rgba(166,226,46,0.1)', 'rgba(102,217,239,0.1)', 'rgba(230,219,116,0.1)', 'rgba(249,38,114,0.1)', 'rgba(174,129,255,0.1)'][i]
                         }))
                     },
                     options: {
@@ -560,8 +562,10 @@
                         scales: {
                             r: {
                                 beginAtZero: true,
-                                grid: { color: '#272822' },
-                                angleLines: { color: '#272822' }
+                                // Chart.js puts a white box behind radial ticks by default
+                                ticks: { backdropColor: 'transparent' },
+                                grid: { color: '#49483e' },
+                                angleLines: { color: '#49483e' }
                             }
                         }
                     }
